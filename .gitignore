@@ -1,0 +1,12 @@
+*.pcap
+*.pcapng
+*.log
+*.qmdl
+*.sdm
+*.db
+*.tmp
+*.bak
+scat.lua
+__pycache__/
+*.py[cod]
+.venv/
