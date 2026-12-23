@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Xiaomi QCI Checker</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #080c15;
+    --bg-elev: #0f1626;
+    --bg-card: #121a2d;
+    --bg-card-2: #0d1423;
+    --border: rgba(148, 163, 184, 0.14);
+    --border-hi: rgba(56, 189, 248, 0.35);
+    --text: #eef2f9;
+    --text-dim: #94a3b8;
+    --text-faint: #64748b;
+    --cyan: #22d3ee;
+    --blue: #3b82f6;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --rose: #f43f5e;
+    --radius: 14px;
+    --sans: "Inter", "Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--sans);
+    background:
+      radial-gradient(900px 420px at 14% -8%, rgba(34, 211, 238, 0.10), transparent 60%),
+      radial-gradient(820px 380px at 88% -6%, rgba(99, 102, 241, 0.11), transparent 58%),
+      var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px 24px 28px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    max-width: 1180px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+  }
+
+  .logo {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(34, 211, 238, 0.22), rgba(59, 130, 246, 0.22));
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 24px rgba(34, 211, 238, 0.14);
+  }
+
+  .brand h1 {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  .brand p {
+    font-size: 12.5px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+
+  .env-pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    white-space: nowrap;
+  }
+
+  .pill.ok { color: #a7f3d0; border-color: rgba(16, 185, 129, 0.28); background: rgba(16, 185, 129, 0.08); }
+  .pill.warn { color: #fde68a; border-color: rgba(245, 158, 11, 0.30); background: rgba(245, 158, 11, 0.09); }
+  .pill.err { color: #fecdd3; border-color: rgba(244, 63, 94, 0.30); background: rgba(244, 63, 94, 0.09); }
+  .pill.live { color: #bae6fd; border-color: rgba(34, 211, 238, 0.38); background: rgba(34, 211, 238, 0.10); }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-faint);
+    flex-shrink: 0;
+  }
+
+  .pill.ok .dot { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+  .pill.warn .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .pill.err .dot { background: var(--rose); box-shadow: 0 0 8px var(--rose); }
+  .pill.live .dot { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); animation: pulse 1.3s ease-in-out infinite; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.82); }
+  }
+
+  /* Stepper */
+  .stepper {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+
+  .step {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px 14px;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .step.active {
+    border-color: var(--border-hi);
+    background: linear-gradient(180deg, rgba(34, 211, 238, 0.09), rgba(18, 26, 45, 0.92));
+  }
+
+  .step.done {
+    border-color: rgba(16, 185, 129, 0.30);
+    background: linear-gradient(180deg, rgba(16, 185, 129, 0.08), rgba(15, 22, 38, 0.95));
+  }
+
+  .step-num {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    background: rgba(148, 163, 184, 0.10);
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+
+  .step.active .step-num {
+    background: linear-gradient(135deg, var(--cyan), var(--blue));
+    color: #04101d;
+    box-shadow: 0 0 14px rgba(34, 211, 238, 0.35);
+  }
+
+  .step.done .step-num {
+    background: rgba(16, 185, 129, 0.20);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+  }
+
+  .step-title { font-size: 13px; font-weight: 600; color: var(--text); }
+  .step-sub { font-size: 11.5px; color: var(--text-faint); margin-top: 1px; }
+  .step.active .step-sub { color: #7dd3fc; }
+
+  /* Controls */
+  .controls {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 13px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .btn-group {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    padding: 9px 15px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: transform 0.12s, opacity 0.15s, border-color 0.15s, background 0.15s;
+    color: var(--text);
+    background: #162036;
+  }
+
+  button:hover:not(:disabled) { border-color: rgba(148, 163, 184, 0.32); background: #1b2844; }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #06b6d4, #2563eb);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #fff;
+    box-shadow: 0 6px 20px rgba(37, 99, 235, 0.28);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: linear-gradient(135deg, #22d3ee, #3b82f6);
+    border-color: rgba(125, 211, 252, 0.65);
+  }
+
+  .btn-stop {
+    background: linear-gradient(135deg, #e11d48, #be123c);
+    border-color: rgba(251, 113, 133, 0.45);
+    color: #fff;
+    box-shadow: 0 6px 20px rgba(225, 29, 72, 0.30);
+  }
+
+  .btn-stop:hover:not(:disabled) { background: linear-gradient(135deg, #f43f5e, #e11d48); }
+
+  .btn-sm { padding: 5px 10px; font-size: 11.5px; border-radius: 8px; }
+
+  .opt-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12.5px;
+    color: var(--text-dim);
+  }
+
+  input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid rgba(148, 163, 184, 0.34);
+    background: var(--bg-card-2);
+    display: inline-grid;
+    place-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  input[type="checkbox"]:checked {
+    background: linear-gradient(135deg, var(--cyan), var(--blue));
+    border-color: rgba(56, 189, 248, 0.7);
+  }
+  input[type="checkbox"]:checked::after {
+    content: "✓";
+    font-size: 10px;
+    font-weight: 800;
+    color: #04101d;
+    line-height: 1;
+  }
+
+  select {
+    background: var(--bg-card-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  label.chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  /* Banner */
+  .banner {
+    border-radius: var(--radius);
+    padding: 13px 16px;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .banner.info { border-color: rgba(34, 211, 238, 0.35); background: rgba(34, 211, 238, 0.07); }
+  .banner.warn { border-color: rgba(245, 158, 11, 0.32); background: rgba(245, 158, 11, 0.08); }
+  .banner.ok { border-color: rgba(16, 185, 129, 0.30); background: rgba(16, 185, 129, 0.07); }
+  .banner.err { border-color: rgba(244, 63, 94, 0.34); background: rgba(244, 63, 94, 0.08); }
+
+  .banner-text strong { font-size: 13.5px; display: block; margin-bottom: 2px; }
+  .banner-text span { font-size: 12.5px; color: var(--text-dim); }
+  .banner-stats {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #bae6fd;
+  }
+
+  code.inline {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    padding: 1px 6px;
+    border-radius: 5px;
+    color: #7dd3fc;
+  }
+
+  /* Results Grid */
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: -4px;
+  }
+
+  .section-head h2 {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-dim);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .section-meta {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-faint);
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .sim-card {
+    background: linear-gradient(180deg, rgba(20, 29, 49, 0.96), rgba(13, 20, 35, 0.98));
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  }
+
+  .sim-card.readable { border-color: rgba(16, 185, 129, 0.26); }
+  .sim-card.blocked { border-color: rgba(244, 63, 94, 0.28); }
+
+  .sim-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .sim-kicker {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-faint);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .sim-op {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 3px;
+    flex-wrap: wrap;
+  }
+
+  .sim-op h3 {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    background: rgba(148, 163, 184, 0.08);
+    white-space: nowrap;
+  }
+
+  .badge.ea0 { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.12); }
+  .badge.enc { color: #fda4af; border-color: rgba(244, 63, 94, 0.38); background: rgba(244, 63, 94, 0.12); }
+  .badge.rat { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.30); background: rgba(56, 189, 248, 0.10); }
+
+  .algo-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    margin-top: -6px;
+  }
+
+  .session-card {
+    background: rgba(8, 12, 21, 0.56);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    border-radius: 13px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .session-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .dnn-name {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dnn-tag {
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-dim);
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: rgba(148, 163, 184, 0.10);
+  }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .metric {
+    background: rgba(18, 26, 45, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.10);
+    border-radius: 10px;
+    padding: 9px 10px;
+  }
+
+  .metric.hi {
+    border-color: rgba(34, 211, 238, 0.30);
+    background: linear-gradient(180deg, rgba(34, 211, 238, 0.10), rgba(18, 26, 45, 0.76));
+  }
+
+  .metric-label {
+    font-size: 10.5px;
+    color: var(--text-faint);
+    font-family: var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .metric-val {
+    font-family: var(--mono);
+    font-size: 19px;
+    font-weight: 700;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+    color: #f8fafc;
+    line-height: 1.2;
+  }
+
+  .metric.hi .metric-val { color: #67e8f9; }
+  .metric-val.sm { font-size: 14.5px; padding-top: 3px; }
+
+  .chips {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    background: rgba(148, 163, 184, 0.07);
+    border: 1px solid rgba(148, 163, 184, 0.11);
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+
+  /* Blocked Box */
+  .blocked-box {
+    background: rgba(244, 63, 94, 0.08);
+    border: 1px solid rgba(244, 63, 94, 0.28);
+    border-radius: 13px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    flex: 1;
+  }
+
+  .blocked-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #fda4af;
+  }
+
+  .blocked-desc {
+    font-size: 12.5px;
+    color: #e2e8f0;
+    line-height: 1.6;
+  }
+
+  .blocked-stats {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .stat-chip {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 4px 9px;
+    border-radius: 7px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(244, 63, 94, 0.26);
+    color: #fecdd3;
+  }
+
+  .blocked-causes {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    border-top: 1px solid rgba(244, 63, 94, 0.18);
+    padding-top: 10px;
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+  .cause-item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .cause-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--rose);
+    flex-shrink: 0;
+    transform: translateY(-1px);
+  }
+  .blocked-hint {
+    font-size: 12px;
+    color: var(--text-dim);
+    background: rgba(8, 12, 21, 0.45);
+    border-radius: 9px;
+    padding: 9px 11px;
+    border: 1px solid rgba(148, 163, 184, 0.10);
+    margin-top: auto;
+  }
+
+  .empty-state {
+    grid-column: 1 / -1;
+    background: var(--bg-elev);
+    border: 1px dashed rgba(148, 163, 184, 0.22);
+    border-radius: 16px;
+    padding: 42px 20px;
+    text-align: center;
+    color: var(--text-dim);
+  }
+
+  .empty-state h3 { font-size: 15px; color: var(--text); margin-bottom: 6px; }
+  .empty-state p { font-size: 12.5px; max-width: 560px; margin: 0 auto; }
+
+  /* Log Drawer */
+  .log-box {
+    background: var(--bg-card-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .log-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 14px;
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .log-body {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: #94a3b8;
+    padding: 10px 14px;
+    max-height: 118px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    line-height: 1.55;
+  }
+
+  @media (max-width: 900px) {
+    .stepper { grid-template-columns: repeat(2, 1fr); }
+    .cards { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#67e8f9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12h3l2-6 4 12 3-8 2 2h6" />
+        </svg>
+      </div>
+      <div>
+        <h1>Xiaomi QCI Checker</h1>
+        <p>高通 Diag NAS 信令一键检测 · DNN / 5QI / QCI / AMBR</p>
+      </div>
+    </div>
+    <div class="env-pills" id="envPills">
+      <span class="pill" id="pillDiag"><span class="dot"></span>Diag 检测中...</span>
+      <span class="pill" id="pillTshark"><span class="dot"></span>tshark</span>
+      <span class="pill" id="pillLua"><span class="dot"></span>scat.lua</span>
+    </div>
+  </header>
+
+  <section class="stepper" id="stepper">
+    <div class="step" data-step="1">
+      <div class="step-num">01</div>
+      <div>
+        <div class="step-title">开启 Diag 口</div>
+        <div class="step-sub">configfs 05C6:901D</div>
+      </div>
+    </div>
+    <div class="step" data-step="2">
+      <div class="step-num">02</div>
+      <div>
+        <div class="step-title">识别串口</div>
+        <div class="step-sub">qcser 驱动与 COMx</div>
+      </div>
+    </div>
+    <div class="step" data-step="3">
+      <div class="step-num">03</div>
+      <div>
+        <div class="step-title">飞行模式抓包</div>
+        <div class="step-sub">scat 实时采集 NAS</div>
+      </div>
+    </div>
+    <div class="step" data-step="4">
+      <div class="step-num">04</div>
+      <div>
+        <div class="step-title">解析 QoS 卡片</div>
+        <div class="step-sub">tshark + scat.lua</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="controls">
+    <div class="btn-group">
+      <button id="btnCapture" class="btn-primary" onclick="toggleCapture()">开始一键抓包</button>
+      <button id="btnParse" onclick="pickAndParse()">打开离线 PCAP</button>
+      <button id="btnRefresh" onclick="refreshStatus()">刷新设备</button>
+    </div>
+    <div class="opt-row">
+      <select id="portSelect" title="选择 Qualcomm Diagnostics 串口">
+        <option value="">自动识别 COM 口</option>
+      </select>
+      <label class="chk" title="若串口打开后卡住无握手日志，勾选关闭硬件流控">
+        <input type="checkbox" id="chkNoFlow" />
+        <span>--no-rts-dsr</span>
+      </label>
+    </div>
+  </section>
+
+  <section id="bannerArea"></section>
+
+  <div class="section-head">
+    <h2>双卡 NAS / QoS 解析结果</h2>
+    <span class="section-meta" id="resultMeta">尚未加载抓包数据</span>
+  </div>
+
+  <section class="cards" id="cardsArea">
+    <div class="empty-state">
+      <h3>等待抓包或选择离线 PCAP</h3>
+      <p>手机运行 <code class="inline">phone/diag-on.sh</code> 挂载 <code class="inline">05C6:901D</code> 后点击「开始一键抓包」，按提示开关飞行模式即可直接看到各卡 DNN、5QI、QCI 与 AMBR 卡片。</p>
+    </div>
+  </section>
+
+  <section class="log-box">
+    <div class="log-head">
+      <span id="logTitle">运行日志</span>
+      <div class="btn-group">
+        <button class="btn-sm" onclick="copyReport()">复制结果摘要</button>
+        <button class="btn-sm" onclick="clearLogs()">清空</button>
+      </div>
+    </div>
+    <div class="log-body" id="logBody">初始化完成，正在检查本机环境...</div>
+  </section>
+</div>
+
+<script>
+let currentState = null;
+let pollTimer = null;
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+function fmtBytes(n) {
+  if (!n) return "0 B";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(2)} MB`;
+}
+
+function dnnDesc(dnn) {
+  const d = (dnn || "").toLowerCase();
+  if (d === "cmnet" || d === "ctnet" || d === "3gnet" || d === "cbnet") return "数据上网";
+  if (d === "ims") return "VoNR / IMS";
+  return "";
+}
+
+function setPill(id, cls, text) {
+  const el = document.getElementById(id);
+  el.className = `pill ${cls}`;
+  el.innerHTML = `<span class="dot"></span>${esc(text)}`;
+}
+
+function updateStepper(state) {
+  const mode = state.capture?.state || "idle";
+  const diagOk = state.diag?.status === "ok";
+  const hasReport = !!state.report;
+  const activeStep = hasReport && mode === "idle" ? 4
+    : (mode === "capturing" || mode === "parsing") ? 3
+    : diagOk ? 3
+    : state.diag?.status === "missing_driver" ? 2
+    : 1;
+
+  document.querySelectorAll(".step").forEach(el => {
+    const n = Number(el.dataset.step);
+    el.classList.remove("active", "done");
+    if (hasReport && mode === "idle") {
+      el.classList.add("done");
+    } else if (n < activeStep) {
+      el.classList.add("done");
+    } else if (n === activeStep) {
+      el.classList.add("active");
+    }
+  });
+}
+
+function renderBanner(state) {
+  const area = document.getElementById("bannerArea");
+  const mode = state.capture?.state || "idle";
+  const diag = state.diag || {};
+
+  if (mode === "capturing") {
+    const sec = state.capture.elapsed_sec || 0;
+    const bytes = fmtBytes(state.capture.pcap_bytes || 0);
+    const secLogs = state.capture.secure_log_count || 0;
+    area.innerHTML = `
+      <div class="banner info">
+        <div class="banner-text">
+          <strong>正在抓包（${esc(state.capture.port)}）：请开关飞行模式触发双卡重连</strong>
+          <span>操作步骤：打开飞行模式 → 等待 5 秒 → 关闭飞行模式 → 等双卡均恢复信号后点击「停抓并解析」</span>
+        </div>
+        <div class="banner-stats">
+          <span>⏱ ${sec}s</span>
+          <span>📦 ${bytes}</span>
+          ${secLogs ? `<span>🔒 SecureLog ${secLogs}</span>` : ""}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (mode === "parsing") {
+    area.innerHTML = `
+      <div class="banner info">
+        <div class="banner-text">
+          <strong>正在停抓并用 tshark + scat.lua 解析 NAS 信令…</strong>
+          <span>自动检测 5G-EA0 明文内层、128-5G-EA1 密文与 Qualcomm Secure Log 加密状态</span>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (diag.status === "missing_driver") {
+    area.innerHTML = `
+      <div class="banner warn">
+        <div class="banner-text">
+          <strong>检测到 05C6:901D MI_00 已枚举，但缺少高通 qcser.inf 驱动（错误代码 28）</strong>
+          <span>请从 Microsoft Update Catalog 下载 <code class="inline">Qualcomm Incorporated - Ports - 2.1.2.2</code> (x64 .cab)，管理员运行 <code class="inline">pnputil /add-driver qcser.inf /install</code></span>
+        </div>
+        <button class="btn-sm" onclick="copyText('pnputil /add-driver qcser.inf /install')">复制安装命令</button>
+      </div>`;
+    return;
+  }
+
+  if (diag.status === "mtp_only") {
+    area.innerHTML = `
+      <div class="banner warn">
+        <div class="banner-text">
+          <strong>检测到手机仍在 MTP/ADB 模式（VID_2717），尚未挂载 Diag 口</strong>
+          <span>HyperOS 正式版已删除 diag 配置段，<code class="inline">setprop sys.usb.config diag,adb</code> 无效；请用 root 运行 <code class="inline">phone/diag-on.sh</code></span>
+        </div>
+        <button class="btn-sm" onclick="copyText('adb shell su -c \"sh /data/local/tmp/diag-on.sh\"')">复制开启命令</button>
+      </div>`;
+    return;
+  }
+
+  if (diag.status === "ok" && !state.report) {
+    area.innerHTML = `
+      <div class="banner ok">
+        <div class="banner-text">
+          <strong>已就绪：检测到 ${esc(diag.port)}（Qualcomm HS-USB Diagnostics）</strong>
+          <span>点击「开始一键抓包」后，按提示开关飞行模式即可自动采集并展示各卡 DNN / 5QI / QCI / AMBR。</span>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (state.report) {
+    const sims = state.report.sims || [];
+    const readable = sims.reduce((acc, s) => acc + (s.sessions?.length || 0), 0);
+    const blocked = sims.filter(s => !(s.sessions?.length)).length;
+    const cls = blocked && !readable ? "err" : (blocked ? "warn" : "ok");
+    area.innerHTML = `
+      <div class="banner ${cls}">
+        <div class="banner-text">
+          <strong>解析完成：${readable} 个可读 PDU/EPS 会话${blocked ? ` · ${blocked} 张卡因加密或未建立会话不可读` : ""}</strong>
+          <span>源文件：<code class="inline">${esc(state.report.pcap_name || "")}</code>${state.report.secure_log_total ? ` · 日志拦截 Qualcomm Secure Log ${state.report.secure_log_total} 条` : ""}</span>
+        </div>
+      </div>`;
+    return;
+  }
+
+  area.innerHTML = `
+    <div class="banner warn">
+      <div class="banner-text">
+        <strong>未检测到手机或 Qualcomm Diagnostics COM 口</strong>
+        <span>可先点击「打开离线 PCAP」直接体验/查看已有抓包，或连接手机后运行 <code class="inline">phone/diag-on.sh</code> 再点「刷新设备」。</span>
+      </div>
+    </div>`;
+}
+
+function renderCards(state) {
+  const area = document.getElementById("cardsArea");
+  const meta = document.getElementById("resultMeta");
+  const report = state.report;
+  if (!report || !report.sims || !report.sims.length) {
+    meta.textContent = report ? "未检测到 NAS 信令" : "尚未加载抓包数据";
+    return;
+  }
+
+  meta.textContent = `${report.sims.length} 张卡 · ${report.timestamp || ""}`;
+  area.innerHTML = report.sims.map(sim => {
+    const hasSessions = sim.sessions && sim.sessions.length > 0;
+    const isEA0 = (sim.enc_5g || []).some(x => x.includes("5G-EA0"));
+    const encPill = sim.enc_5g && sim.enc_5g.length
+      ? `<span class="badge ${isEA0 ? "ea0" : "enc"}">${esc(sim.enc_5g.join(", "))}</span>`
+      : "";
+    const ipText = (sim.ip_5g || []).join(", ");
+
+    const body = hasSessions
+      ? sim.sessions.map(s => {
+          const tag = dnnDesc(s.dnn);
+          const dl = s.session_ambr_dl || s.apn_ambr_dl || "-";
+          const ul = s.session_ambr_ul || s.apn_ambr_ul || "-";
+          return `
+            <div class="session-card">
+              <div class="session-top">
+                <div class="dnn-name">${esc(s.dnn)}${tag ? `<span class="dnn-tag">${esc(tag)}</span>` : ""}</div>
+                <span class="badge rat">${esc(s.rat)}</span>
+              </div>
+              <div class="metrics">
+                <div class="metric hi">
+                  <div class="metric-label">5QI</div>
+                  <div class="metric-val">${esc(s.five_qi || "-")}</div>
+                </div>
+                <div class="metric hi">
+                  <div class="metric-label">QCI</div>
+                  <div class="metric-val">${esc(s.qci || "-")}</div>
+                </div>
+                <div class="metric">
+                  <div class="metric-label">DL AMBR</div>
+                  <div class="metric-val sm">${esc(dl)}</div>
+                </div>
+                <div class="metric">
+                  <div class="metric-label">UL AMBR</div>
+                  <div class="metric-val sm">${esc(ul)}</div>
+                </div>
+              </div>
+              <div class="chips">
+                ${s.pdu_type && s.pdu_type !== "?" ? `<span class="chip">${esc(s.pdu_type)}</span>` : ""}
+                ${s.sst ? `<span class="chip">SST=${esc(s.sst)}</span>` : ""}
+                ${s.qfi ? `<span class="chip">QFI=${esc(s.qfi)}</span>` : ""}
+                ${s.ebi ? `<span class="chip">EBI=${esc(s.ebi)}</span>` : ""}
+                <span class="chip">PDU#${esc(s.pdu_id)}</span>
+                <span class="chip">Frame ${esc(s.frame)}</span>
+              </div>
+            </div>`;
+        }).join("")
+      : `
+        <div class="blocked-box">
+          <div class="blocked-title">⚠ 无法读取 5QI / QCI / DNN</div>
+          <div class="blocked-desc">
+            ${sim.ciphered_frames
+              ? `该卡协商了空口 NAS 加密，无法从 <code class="inline">NR RRC</code> 剥离明文 <code class="inline">PDU Session Establishment Accept</code>；同时基带对 <code class="inline">0xB800–0xB814</code> 日志启用了 Qualcomm Secure Log 加密，SCAT 无法解密。`
+              : `本次抓包窗口内未捕获到该卡的 <code class="inline">PDU Session Establishment Accept</code> 或 EPS 默认承载激活信令。`}
+          </div>
+          <div class="blocked-stats">
+            ${sim.ciphered_frames ? `<span class="stat-chip">${sim.ciphered_frames} 条已加密 NAS</span>` : ""}
+            ${(sim.secure_log_nas || report.secure_log_total) ? `<span class="stat-chip">${sim.secure_log_nas || report.secure_log_total} 条 Secure Log</span>` : ""}
+            ${(sim.rrc_qfis && sim.rrc_qfis.length) ? `<span class="stat-chip">RRC 可见 QFI=${esc(sim.rrc_qfis.join(","))}</span>` : ""}
+          </div>
+          ${sim.ciphered_frames ? `
+          <div class="blocked-causes">
+            <div class="cause-item"><span class="cause-dot"></span><span><strong>空口加密：</strong>${esc((sim.enc_5g || []).join(", ") || "非空加密")} 保护了 NAS 载荷，Wireshark 无密钥无法解开。</span></div>
+            <div class="cause-item"><span class="cause-dot"></span><span><strong>基带锁日志：</strong>正式版固件将解密后的 OTA 日志封入 <code class="inline">DIAG_SECURE_LOG_F</code>。</span></div>
+            ${(sim.rrc_qfis && sim.rrc_qfis.length) ? `<div class="cause-item"><span class="cause-dot"></span><span><strong>可观测线索：</strong>RRC <code class="inline">sdap-Config</code> 仅暴露 <code class="inline">QFI=${esc(sim.rrc_qfis.join(","))}</code>，不可等价为 5QI/QCI。</span></div>` : ""}
+          </div>` : ""}
+          <div class="blocked-hint">
+            提示：如需排查该卡数据会话（如 <code class="inline">ctnet</code>），请先将其设为默认数据卡，并在支持非加密 Diag 日志的测试模块 / 工程固件上抓包。
+          </div>
+        </div>`;
+
+    return `
+      <article class="sim-card ${hasSessions ? "readable" : "blocked"}">
+        <div class="sim-head">
+          <div>
+            <div class="sim-kicker">SIM ${sim.radio_id + 1} · Radio ${sim.radio_id} · ${esc(sim.dst_ip)}</div>
+            <div class="sim-op">
+              <h3>${esc(sim.operator_name)}</h3>
+              ${sim.plmn_label ? `<span class="badge">${esc(sim.plmn_label)}</span>` : ""}
+            </div>
+          </div>
+          ${encPill}
+        </div>
+        ${ipText ? `<div class="algo-row"><span>完整性保护：${esc(ipText)}</span></div>` : ""}
+        ${body}
+      </article>`;
+  }).join("");
+}
+
+function renderAll(state) {
+  currentState = state;
+
+  const d = state.diag || {};
+  if (d.status === "ok") setPill("pillDiag", "ok", `${d.port} 就绪`);
+  else if (d.status === "missing_driver") setPill("pillDiag", "warn", "缺 qcser 驱动");
+  else if (d.status === "mtp_only") setPill("pillDiag", "warn", "未开 Diag");
+  else setPill("pillDiag", "err", "Diag 未连接");
+
+  setPill("pillTshark", state.env?.tshark_ok ? "ok" : "err", state.env?.tshark_label || "tshark 缺失");
+  setPill("pillLua", state.env?.lua_ok ? "ok" : "warn", state.env?.lua_ok ? "scat.lua 就绪" : "待下载 scat.lua");
+
+  const sel = document.getElementById("portSelect");
+  const curVal = sel.value;
+  const ports = d.ports || [];
+  sel.innerHTML = `<option value="">自动识别 COM 口</option>` +
+    ports.map(p => `<option value="${esc(p.device)}">${esc(p.device)} · ${esc(p.desc.slice(0, 28))}</option>`).join("");
+  if (curVal && ports.some(p => p.device === curVal)) sel.value = curVal;
+  else if (d.port && ports.some(p => p.device === d.port)) sel.value = d.port;
+
+  const btnCap = document.getElementById("btnCapture");
+  const mode = state.capture?.state || "idle";
+  if (mode === "capturing") {
+    btnCap.className = "btn-stop";
+    btnCap.disabled = false;
+    btnCap.textContent = "■ 停抓并解析";
+  } else if (mode === "parsing") {
+    btnCap.className = "btn-primary";
+    btnCap.disabled = true;
+    btnCap.textContent = "解析中…";
+  } else {
+    btnCap.className = "btn-primary";
+    btnCap.disabled = d.status !== "ok" && !sel.value;
+    btnCap.textContent = "开始一键抓包";
+  }
+  document.getElementById("btnParse").disabled = mode !== "idle";
+
+  updateStepper(state);
+  renderBanner(state);
+  renderCards(state);
+
+  if (state.logs && state.logs.length) {
+    const lb = document.getElementById("logBody");
+    lb.textContent = state.logs.join("\n");
+    lb.scrollTop = lb.scrollHeight;
+  }
+
+  if (mode === "capturing" || mode === "parsing") {
+    if (!pollTimer) pollTimer = setInterval(refreshStatus, 1000);
+  } else if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+async function refreshStatus() {
+  const res = await fetch("/api/status");
+  renderAll(await res.json());
+}
+
+async function toggleCapture() {
+  const mode = currentState?.capture?.state || "idle";
+  if (mode === "capturing") {
+    await fetch("/api/stop", { method: "POST" });
+  } else {
+    const port = document.getElementById("portSelect").value;
+    const no_rts_dsr = document.getElementById("chkNoFlow").checked;
+    const res = await fetch("/api/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ port, no_rts_dsr }),
+    });
+    const data = await res.json();
+    if (!res.ok) alert(data.error || "启动失败");
+  }
+  await refreshStatus();
+}
+
+async function pickAndParse() {
+  const res = await fetch("/api/pick-and-parse", { method: "POST" });
+  const data = await res.json();
+  if (!res.ok && data.error) alert(data.error);
+  await refreshStatus();
+}
+
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); } catch {}
+}
+
+function copyReport() {
+  const r = currentState?.report;
+  if (!r || !r.sims) return;
+  const lines = [];
+  for (const s of r.sims) {
+    lines.push(`[Radio ${s.radio_id}] ${s.operator_name} (${s.plmn_label || "-"})`);
+    if (s.sessions?.length) {
+      for (const x of s.sessions) {
+        lines.push(`  - ${x.dnn}: 5QI=${x.five_qi || "-"} QCI=${x.qci || "-"} DL=${x.session_ambr_dl || x.apn_ambr_dl || "-"} UL=${x.session_ambr_ul || x.apn_ambr_ul || "-"}`);
+      }
+    } else {
+      lines.push(`  - 无法读取（加密 ${s.ciphered_frames || 0} 条 / Secure Log ${s.secure_log_nas || 0} 条）`);
+    }
+  }
+  copyText(lines.join("\n"));
+}
+
+async function clearLogs() {
+  await fetch("/api/clear-logs", { method: "POST" });
+  document.getElementById("logBody").textContent = "";
+}
+
+refreshStatus();
+</script>
+</body>
+</html>

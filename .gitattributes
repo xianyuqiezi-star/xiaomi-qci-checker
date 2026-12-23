@@ -1,3 +1,5 @@
 *.sh text eol=lf
 *.py text eol=lf
+*.pyw text eol=lf
+*.html text eol=lf
 *.md text eol=lf

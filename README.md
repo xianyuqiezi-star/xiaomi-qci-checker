@@ -1,41 +1,80 @@
-# xiaomi-qci-checker
+<div align="center">
 
-一键抓取并解析小米 / 高通手机（已 Root）的 5G SA / 4G LTE NAS 信令，直接打印各卡的 **DNN/APN、5QI、QCI、Session-AMBR / APN-AMBR**。
+# Xiaomi QCI Checker
 
-## 原理
+**小米 / 高通手机 5G SA & 4G LTE NAS 信令一键检测工具**
 
-1. **手机端（`phone/diag-on.sh`）**：通过 Linux `configfs`（`/config/usb_gadget/g1`）手动挂载 `ffs.diag`（兼容 `diag.diag`）与 `ffs.adb`，设置 `VID:PID = 05C6:901D` 并重新绑定 UDC，绕过 HyperOS 删除 `init.qcom.usb.rc` 中 diag 配置段导致 `setprop sys.usb.config diag,adb` 失效的问题。
-2. **电脑端（`qci_check.py`）**：
-   - 自动识别 `Qualcomm HS-USB Android DIAG` 串口（未检测到时会区分“缺高通 `qcser` 驱动”与“手机未切 diag 模式”并给出提示）。
-   - 调用 `scat`（PyPI 包名 **`signalcat`**）抓取高通 diag 口 GSMTAP 流写入 `.pcap`（默认包含 `ip,nas,rrc`）。
-   - 调用 `tshark` + `scat.lua`（解析 5G NR GSMTAPv3 必需）分析 pcap：
-     - **即使高通基带把 `0xB800–0xB814` 锁在 `DIAG_SECURE_LOG_F` 里**，只要运营商协商了 **`5G-EA0` 空加密**（例如实测中国移动 5G SA），脚本会自动剥离 `NR RRC` `dedicatedNAS-Message` 的 7 字节外层完整性保护头，取出明文 `PDU Session Establishment Accept` 并解码出 `DNN`、`5QI`、Mapped EPS `QCI`、`QFI`、`AMBR`。
-     - 若某张卡协商了真加密（如实测中国电信 **`128-5G-EA1`**）且基带开启 Secure Log，会**明确报错说明无法读取**（不会静默输出空结果）。
-   - 运营商名称仅根据 `SIP REGISTER` 中的 PLMN（MCC/MNC）识别，**不打印手机号、IMSI 或 UE IP**。
+深色桌面 GUI + 命令行双模式 · 自动挂载 `05C6:901D` Diag 口 · 卡片式展示 **DNN / 5QI / QCI / AMBR**
 
-## 适用机型与前置要求
+<p>
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" />
+  <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%20%7C%20HyperOS-0078D4?style=flat-square" />
+  <img alt="Network" src="https://img.shields.io/badge/NAS-5G%20SA%20%7C%204G%20LTE-10B981?style=flat-square" />
+  <img alt="Dependencies" src="https://img.shields.io/badge/GUI%20Deps-Zero%20Extra-22D3EE?style=flat-square" />
+</p>
 
-- **已实测**：小米 14 Pro（骁龙 8 Gen 3 / `lanai.ta` / HyperOS，Root）。理论上适用于其它已 Root 且内核保留 `ffs.diag` / `diag` configfs function 的高通机型。
-- **电脑端依赖**（Windows 已实测）：
+<br />
+
+<img src="docs/screenshot-gui.png" alt="Xiaomi QCI Checker 深色桌面界面实测效果" width="100%" />
+
+<sub>上图为小米 14 Pro 实测双卡抓包直接渲染（已脱敏，不含手机号 / IMSI / UE IP / 序列号）</sub>
+
+</div>
+
+---
+
+## 核心特性
+
+| 能力 | 说明 |
+| :--- | :--- |
+| **深色桌面 GUI** | `qci_gui.pyw` 双击无黑框启动（复用本机 Edge/Chrome `--app` 独立窗口，**零额外 GUI 依赖**） |
+| **四步可视化引导** | 实时显示「开启 Diag → 识别串口 → 飞行模式抓包 → 解析 QoS 卡片」状态与倒计时/字节数 |
+| **智能排障诊断** | 没找到 `COMx` 时自动区分「`05C6:901D` 缺 `qcser.inf` 驱动（代码 28）」与「手机仍在 `VID_2717` 普通模式」 |
+| **双卡卡片式展示** | 按 `Radio 0 / 1` 分卡渲染 `5QI`、`QCI`、`DL/UL AMBR`、`PDU Session Type`、`SST`、`QFI`、`EBI`、`Frame` |
+| **加密透明报错** | 遇到 `128-5G-EA1` / `128-5G-EA2` + `DIAG_SECURE_LOG_F` 加密时明确告警并统计加密条数，拒绝静默空白 |
+| **隐私安全** | 仅根据 PLMN（MCC/MNC）识别运营商，**不打印手机号、IMSI 或 UE IP**；`.gitignore` 默认屏蔽抓包与日志 |
+
+## 工作原理
+
+```text
+小米手机 (Root)                      Windows 电脑
+┌───────────────────────────┐       ┌──────────────────────────────────────┐
+│ phone/diag-on.sh          │       │ qcser.inf 驱动 → COMx (05C6:901D)    │
+│ configfs 挂载 ffs.diag    │ ────▶ │ scat (signalcat) 抓包 → .pcap        │
+│ + ffs.adb，重绑 UDC       │  USB  │ tshark + scat.lua (GSMTAPv3) 解析    │
+└───────────────────────────┘       │ 5G-EA0 明文剥离 7B 外层头 → GUI 卡片 │
+                                    └──────────────────────────────────────┘
+```
+
+- 即使小米 14 Pro 正式版基带将 `0xB800–0xB814` OTA 日志锁在 **Qualcomm Secure Log（`DIAG_SECURE_LOG_F`）** 中，只要运营商空口协商 **`5G-EA0` 空加密**（如实测中国移动 5G SA），工具仍能从 `NR RRC` `dedicatedNAS-Message` 剥离 7 字节外层完整性保护头，完整解码出 `PDU Session Establishment Accept` 里的 `DNN`、`5QI`、`QCI` 和 `AMBR`。
+- 若运营商协商真加密（如实测中国电信 **`128-5G-EA1`**）且基带锁死 Secure Log，工具会明确提示无法读取并给出原因拆解。
+
+## 适用机型与依赖
+
+- **已实测**：小米 14 Pro（骁龙 8 Gen 3 / `lanai.ta` / HyperOS，Root）。理论适用于其它已 Root 且内核保留 `ffs.diag` / `diag.diag` configfs function 的高通机型。
+- **电脑端环境**：
   - Python `>= 3.10`
-  - `pip install signalcat`（注意：PyPI 上的 `scat` 是另一个无关包，**务必装 `signalcat`**）
-  - Wireshark / `tshark`（实测 Wireshark `5.0.1`）
-  - **高通 Diagnostics 串口驱动（`qcser.inf`）**
+  - `pip install signalcat`（注意：PyPI 上 `scat` 是无关包，**务必装 `signalcat`**）
+  - Wireshark / `tshark`（实测 `5.0.1`）
+  - Microsoft Edge 或 Chrome（用于独立 `--app` 窗口；缺失时自动退回默认浏览器）
+  - 高通 Diagnostics 串口驱动 `qcser.inf`（见下方折叠说明）
 
-### Windows 安装高通 `qcser.inf` 驱动
+<details>
+<summary><b>Windows 安装高通 qcser.inf 驱动（代码 28 时必看）</b></summary>
 
-当手机运行 `diag-on.sh` 后，若设备管理器出现 `USB\VID_05C6&PID_901D&MI_00` 错误代码 **28**（未安装驱动）：
-
-1. 从 [Microsoft Update Catalog](https://www.catalog.update.microsoft.com/) 搜索 `Qualcomm HS-USB Android DIAG 901D` 或 `VID_05C6&PID_901D&MI_00`，下载官方微软 WHQL 签名的 **`Qualcomm Incorporated - Ports - 2.1.2.2`**（64 位 `.cab`）。
-2. 解压 `.cab`，在**管理员 PowerShell** 中只安装串口驱动（不碰 ADB / 网卡驱动）：
+1. 从 [Microsoft Update Catalog](https://www.catalog.update.microsoft.com/) 搜索 `Qualcomm HS-USB Android DIAG 901D` 或 `VID_05C6&PID_901D&MI_00`。
+2. 下载微软 WHQL 签名的 **`Qualcomm Incorporated - Ports - 2.1.2.2`**（64 位 `.cab`）。
+3. 解压 `.cab`，在**管理员 PowerShell** 中仅安装串口驱动（不碰 ADB / 网卡）：
    ```powershell
    pnputil /add-driver .\qcser.inf /install
    ```
-3. 确认设备管理器 → 端口（COM 和 LPT）出现 `Qualcomm HS-USB Android DIAG 901D (COMx)`。
+4. 确认设备管理器 → 端口（COM 和 LPT）出现 `Qualcomm HS-USB Android DIAG 901D (COMx)`。
 
-## 使用步骤
+</details>
 
-### 1. 推送并开启手机 Diag 口
+## 快速开始
+
+### 1. 开启手机 Diag 口（需 Root）
 
 ```powershell
 adb push phone/diag-on.sh phone/diag-off.sh /data/local/tmp/
@@ -43,57 +82,62 @@ adb shell 'su -c "chmod +x /data/local/tmp/diag-on.sh /data/local/tmp/diag-off.s
 adb shell 'su -c "sh /data/local/tmp/diag-on.sh"'
 ```
 
-### 2. 运行电脑端一键抓包解析
+### 2. 启动深色桌面 GUI（推荐）
+
+双击 **`qci_gui.pyw`**（无黑框启动），或运行：
 
 ```powershell
-python qci_check.py
+python qci_gui.py
 ```
 
-- 自动识别 `COMx`，缺少 `scat.lua` 时会自动按已装 `signalcat` 版本从 `fgsect/scat` 下载到 `~/.cache/xiaomi-qci-checker/scat.lua`（也可用 `--lua path\to\scat.lua` 手动指定）。
-- 提示开始抓包后：在手机上**开飞行模式 → 等 5 秒 → 关飞行模式 → 等双卡均恢复信号后按 `Enter`**，脚本会自动停抓并打印结果。
-- 常用可选参数：
-  - `--port COM3`：手动指定串口
-  - `--out desk.pcap`：自定义输出路径
-  - `--no-rts-dsr`：串口打开后卡住无握手日志时关闭硬件流控
-  - `--parse-only --pcap nas_capture.pcap --log nas_capture.scat.log`：离线重新解析已有抓包
+1. 点击 **「开始一键抓包」**（会自动识别 `COMx`，缺少 `scat.lua` 时自动按当前 `signalcat` 版本缓存到 `~/.cache/xiaomi-qci-checker/scat.lua`）。
+2. 按顶部引导提示：**打开飞行模式 → 等 5 秒 → 关闭飞行模式 → 双卡恢复信号后点击「停抓并解析」**。
+3. 查看结果卡片，支持一键 **「复制结果摘要」** 或点击 **「打开离线 PCAP」** 直接复查历史抓包。
 
-### 3. 抓完恢复手机 USB 模式
+### 3. 命令行模式（可选）
+
+```powershell
+# 交互式抓包并直接打印结果
+python qci_check.py
+
+# 离线解析已有抓包（同时传入配套日志可统计 Secure Log 条数）
+python qci_check.py --parse-only --pcap nas_capture.pcap --log nas_capture.scat.log
+
+# 常用参数：--port COM3 / --out capture.pcap / --no-rts-dsr / --lua path\to\scat.lua
+```
+
+### 4. 恢复手机默认 USB 模式
 
 ```powershell
 adb shell 'su -c "sh /data/local/tmp/diag-off.sh"'
 ```
 
-（若备份文件不存在或手机已重启，重启手机即可恢复默认 USB 配置。）
+> 若备份文件已丢失，直接重启手机即可恢复默认 USB 配置。
 
-## 实测输出示例（脱敏）
+## 常见坑与已知限制
 
-以下为小米 14 Pro 实测解析结果（中国移动为默认数据卡，中国电信为副卡）：
+| 问题 | 原因与处理 |
+| :--- | :--- |
+| **`setprop sys.usb.config diag,adb` 无效** | HyperOS 正式版删掉了 `init.qcom.usb.rc` 中的 diag 触发段；改用 `phone/diag-on.sh` 手动挂 `configfs` |
+| **设备管理器代码 28，无 `COMx`** | 电脑缺高通 `qcser.inf` 驱动（展开上方折叠栏安装微软 WHQL 签名包即可） |
+| **`scat -u` / `-l` 报 `NoBackendError`** | Windows 未装 `libusb` 后端；请始终使用 `-s COMx` 串口模式 |
+| **`pip install scat` 装错包** | PyPI 上 `scat` 是无关项目 `Schrödinger's cat`；正确包名是 **`signalcat`** |
+| **Wireshark 提示 `GSMTAP, unknown version (3)`** | 5G NR 信令使用 GSMTAPv3，需加载 `fgsect/scat` 的 `wireshark/scat.lua`（本工具已自动下载加载） |
+| **电信卡显示无法读取 5QI/QCI** | 空口启用 `128-5G-EA1` 加密 + 基带 `DIAG_SECURE_LOG_F` 双重锁死，SCAT 无法解密；RRC `sdap-Config` 可见的 `QFI` 不等于 `5QI/QCI` |
+| **副卡未出现上网 DNN** | 只有当前默认数据卡在重连时会主动建立上网 DNN（如 `cmnet` / `ctnet`）会话 |
+| **`signalcat 2.1.2` `--qmdl` 小 bug** | 上游 `main.py` 判断用了 `if` 而非 `elif`，仅输出 `-F .pcap` 的本工具不受影响 |
+
+## 仓库结构
 
 ```text
-================ 抓包解析结果 ================
-
-[SIM / Radio 0] (127.0.0.1) 中国移动 (460-002)
-  NAS 加密算法: 5G-EA0 (空加密/明文) | 完整性: 128-5G-IA2
-  - [5G SA] Frame 153 | DNN/APN: ims | 5QI: 5 | QCI: 5 | AMBR: DL 350 Mbps / UL 350 Mbps | Ipv6, SST=eMBB (1), QFI=1, EBI=5
-  - [5G SA] Frame 197 | DNN/APN: cmnet | 5QI: 8 | QCI: 8 | AMBR: DL 1000 Mbps / UL 100 Mbps | Ipv4v6, SST=eMBB (1), QFI=1, EBI=6
-
-[SIM / Radio 1] (127.0.0.2) 中国电信 (460-011)
-  NAS 加密算法: 128-5G-EA1 (SNOW 3G) | 完整性: 128-5G-IA2
-  [!] 无法读取 5QI/QCI/DNN：检测到 11 条已加密 NAS 信令（协商算法：128-5G-EA1 (SNOW 3G)）
-      且基带启用了 Qualcomm Secure Log 加密（拦截到 52 条 0xB800–0xB814 加密日志），SCAT 无法解密。
-      仅从 RRC sdap-Config 可见 QFI=1（QFI 不等于 5QI/QCI）。
-      提示：若需测该卡数据会话，请先将其设为默认数据卡后再用支持非加密日志的模块/工具排查。
-
-==============================================
+xiaomi-qci-checker/
+├── qci_gui.py          # 深色现代桌面 GUI 后端（本地回环服务 + Edge/Chrome --app 窗口）
+├── qci_gui.pyw         # Windows 无黑框双击启动器
+├── ui/index.html       # 深色仪表盘前端（零构建、零外部 CDN）
+├── qci_check.py        # 核心抓包、5G/4G NAS 解析与 CLI 入口
+├── phone/
+│   ├── diag-on.sh      # configfs 手动挂载 ffs.diag (05C6:901D)
+│   └── diag-off.sh     # 还原原 USB 配置
+└── docs/
+    └── screenshot-gui.png
 ```
-
-## 已知坑与限制
-
-1. **HyperOS 无法用 `setprop sys.usb.config diag,adb`**：正式版删掉了 `init.qcom.usb.rc` 中的 diag 触发段，必须通过 `configfs` 手动挂 `ffs.diag`。
-2. **必须安装高通 `qcser.inf` 驱动**：否则 `05C6:901D MI_00` 会报错代码 28，不会生成 `COMx` 口。Windows 上不要用 `scat -u` / `-l`（`pyusb` 缺 `libusb` 后端会报 `NoBackendError`），走 `-s COMx` 最稳。
-3. **PyPI 包名陷阱**：安装命令是 `pip install signalcat`，`pip install scat` 装到的是无关项目 `Schrödinger's cat`。
-4. **Wireshark 5.0.1 原生不解 GSMTAPv3**：5G NR 信令必须加载 `fgsect/scat` 的 `wireshark/scat.lua`；脚本已自动处理。
-5. **NAS 加密 + Secure Log 双重限制**：小米 14 Pro 正式版基带对 `0xB800–0xB814` 启用了 `DIAG_SECURE_LOG_F` 加密，SCAT 无法解密。因此只能读取**空口使用 `5G-EA0` 空加密**的运营商明文（如实测中国移动）；对启用 `128-5G-EA1` / `128-5G-EA2` 加密的运营商（如实测中国电信）无法从此抓包读出 `5QI`/`QCI`/`DNN`。
-6. **副卡未建立数据会话**：只有当前默认数据卡在重连时才会主动发起上网 DNN（如 `cmnet` / `ctnet`）的 `PDU Session Establishment Request`。
-7. **`signalcat 2.1.2` 上游小 bug**：`-t qc` 同时加 `--qmdl` 时，`main.py` 使用了 `if` 而非 `elif`，第一次停止后会再进一次 `run_diag()`；本工具只输出 `-F .pcap`，不受影响。
-8. **隐私保护**：`.gitignore` 已屏蔽 `*.pcap` / `*.pcapng` / `*.log` / `*.qmdl`；切勿将抓包文件上传公开仓库（内含个人号码、IMSI、位置小区号与 IP）。
